@@ -1,6 +1,7 @@
 """State storage management for ytinfo"""
 import json
 import os
+import portalocker
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -46,11 +47,14 @@ class Storage:
                 self.state = {"channels": {}}
 
     def save(self) -> None:
-        """Save state to file"""
+        """Save state to file with exclusive lock"""
         try:
             with open(self.state_file, "w", encoding="utf-8") as f:
+                # Acquire exclusive lock before writing
+                portalocker.lock(f, portalocker.LOCK_EX)
                 json.dump(self.state, f, indent=2, ensure_ascii=False)
-        except OSError as e:
+                # Lock is released automatically when file is closed
+        except (OSError, portalocker.LockException) as e:
             raise RuntimeError(f"Failed to save state file: {e}")
 
     def get_channel(self, channel_name: str) -> Optional[Dict[str, Any]]:
