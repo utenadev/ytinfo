@@ -1,62 +1,111 @@
-"""YouTube channel video scanner using yt-dlp"""
+"""YouTube channel video scanner using yt-dlp (library mode)"""
 import re
 import json
-import subprocess
+import yt_dlp
+import time
 from typing import List, Dict, Any, Optional
 from pathlib import Path
+from datetime import datetime, timezone
 
 
 class YouTubeScanner:
     """Scans YouTube channels and extracts videos by regex pattern"""
 
-    def __init__(self, verbose: bool = False):
+    def __init__(self, verbose: bool = False, cache_dir: Optional[Path] = None, cache_ttl: int = 3600):
         """
         Initialize scanner
 
         Args:
             verbose: Enable verbose yt-dlp output
+            cache_dir: Directory for caching channel info (default: ~/.config/ytinfo/cache)
+            cache_ttl: Cache time-to-live in seconds (default: 1 hour = 3600)
         """
         self.verbose = verbose
 
-    def extract_channel_id(self, channel_url: str) -> str:
+        # Cache configuration (abm_check pattern)
+        if cache_dir is None:
+            cache_dir = Path.home() / ".config" / "ytinfo" / "cache"
+        self.cache_dir = Path(cache_dir)
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        self.cache_ttl = cache_ttl
+
+        # yt-dlp configuration (abm_check pattern)
+        self.ydl_opts = {
+            'quiet': not verbose,
+            'no_warnings': True,
+            'extract_flat': True,  # Fast mode
+        }
+
+    def _get_cache_path(self, channel_name: str, pattern: str) -> Path:
+        """Get the path for a channel's cache file with pattern"""
+        safe_name = channel_name.replace('@', '')
+        safe_pattern = re.sub(r'\W+', '_', pattern)
+        filename = f"{safe_name}_{safe_pattern}.json"
+        return self.cache_dir / filename
+
+    def _load_cache(self, channel_name: str, pattern: str) -> Optional[Dict[str, Any]]:
+        """Load channel info from cache if valid (abm_check pattern)"""
+        cache_file = self._get_cache_path(channel_name, pattern)
+
+        if not cache_file.exists():
+            return None
+
+        # Check cache age
+        file_mtime = cache_file.stat().st_mtime
+        if (time.time() - file_mtime) > self.cache_ttl:
+            return None  # Cache expired
+
+        try:
+            with open(cache_file, 'r', encoding='utf-8') as f:
+                return json.load(f)
+        except (json.JSONDecodeError, OSError):
+            # Corrupted cache file, delete it
+            cache_file.unlink(missing_ok=True)
+            return None
+
+    def _save_cache(self, channel_name: str, pattern: str, info: Dict[str, Any]) -> None:
+        """Save channel info to cache (abm_check pattern)"""
+        cache_file = self._get_cache_path(channel_name, pattern)
+        try:
+            with open(cache_file, 'w', encoding='utf-8') as f:
+                json.dump(info, f, ensure_ascii=False, indent=2)
+        except OSError:
+            # If saving fails, delete the partial/corrupted file
+            cache_file.unlink(missing_ok=True)
+
+    def extract_channel_id(self, channel_name: str) -> str:
         """
-        Extract channel ID from channel name/URL
+        Extract channel ID from channel name using yt-dlp library
 
         Args:
-            channel_url: Channel URL or @handle (e.g., @MechanicalMarie)
+            channel_name: Channel handle (e.g., @MechanicalMarie)
 
         Returns:
             Channel ID (UCxxxxx)
         """
-        if not channel_url.startswith("@"):
-            raise ValueError(f"Invalid channel format: {channel_url}")
+        if not channel_name.startswith("@"):
+            raise ValueError(f"Invalid channel format: {channel_name}")
 
-        # Convert @handle to full YouTube URL
-        if channel_url.startswith("@"):
-            yt_url = f"https://www.youtube.com/{channel_url}"
-        else:
-            yt_url = channel_url
+        yt_url = f"https://www.youtube.com/{channel_name}"
 
-        # Use yt-dlp to extract channel ID
-        cmd = [
-            "yt-dlp",
-            "--print", "%(channel_id)s",
-            yt_url,
-        ]
+        # Use yt-dlp as library (abm_check pattern)
+        try:
+            with yt_dlp.YoutubeDL(self.ydl_opts) as ydl:
+                info = ydl.extract_info(yt_url, download=False)
+                channel_id = info.get('channel_id', '')
 
-        result = subprocess.run(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            timeout=120,
-            text=True,
-        )
-        channel_id = result.stdout.strip()
+                if not channel_id.startswith("UC"):
+                    raise RuntimeError(
+                        f"Failed to extract channel ID from {channel_name}, "
+                        f"got: {channel_id}"
+                    )
 
-        if not channel_id.startswith("UC"):
-            raise RuntimeError(f"Failed to extract channel ID from {channel_url} (got: {channel_id})")
+                return channel_id
 
-        return channel_id
+        except yt_dlp.utils.ExtractorError as e:
+            raise RuntimeError(f"yt-dlp error extracting channel ID: {e}")
+        except yt_dlp.utils.DownloadError as e:
+            raise RuntimeError(f"Download error for {channel_name}: {e}")
 
     def scan_channel(
         self, channel_name: str, pattern: str, limit: int = 100
@@ -72,85 +121,76 @@ class YouTubeScanner:
         Returns:
             List of video dicts with keys: episode, title, url, id, duration
         """
+        # Check cache first (abm_check pattern)
+        cached = self._load_cache(channel_name, pattern)
+        if cached:
+            return cached.get('videos', [])
+
         # Construct full YouTube URL
         yt_url = f"https://www.youtube.com/{channel_name}/videos"
 
-        # Extract channel ID (doesn't require stderr redirect)
-        channel_id_cmd = [
-            "yt-dlp",
-            "--print", "%(channel_id)s",
-            "--quiet",
-            "--no-warnings",
-            yt_url,
-        ]
-
-        try:
-            result = subprocess.run(
-                channel_id_cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                timeout=60,
-                text=True,
-            )
-            channel_id = result.stdout.strip()
-        except Exception:
-            channel_id = "UCunknown"
-
-        # Construct scan command
-        cmd = [
-            "yt-dlp",
-            "--flat-playlist",
-            "--quiet",
-            "--no-warnings",
-            "--print", "%(title)s\t%(id)s\t%(duration)s\t%(webpage_url)s",
-            "-I1:" + str(limit),
-            yt_url,
-        ]
-
-        # Execute yt-dlp scan
-        try:
-            result = subprocess.run(
-                cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-                timeout=120,
-                text=True,
-            )
-            if result.returncode != 0:
-                raise RuntimeError(f"yt-dlp failed with return code {result.returncode}")
-        except subprocess.TimeoutExpired:
-            raise RuntimeError("yt-dlp scan timed out after 120s")
-
-        # Parse output
         videos = []
-        for line in result.stdout.strip().split("\n"):
-            if not line.strip():
-                continue
 
-            parts = line.split("\t")
-            if len(parts) >= 4:
-                title, video_id, duration, url = parts
+        try:
+            # Get channel ID
+            channel_id = self.extract_channel_id(channel_name)
 
-                # Match regex pattern
-                try:
-                    if re.search(pattern, title):
+            # Scan channel using yt-dlp library
+            scan_ydl_opts = self.ydl_opts.copy()
+            scan_ydl_opts.update({
+                'extract_flat': True,
+                'playlist_items': f'1:{limit}',
+            })
+
+            with yt_dlp.YoutubeDL(scan_ydl_opts) as ydl:
+                info = ydl.extract_info(yt_url, download=False)
+
+                entries = info.get('entries', [])
+
+                if not entries:
+                    return videos  # No videos found
+
+                # Compile regex pattern for efficiency
+                regex = re.compile(pattern)
+
+                for entry in entries:
+                    if not entry:
+                        continue
+
+                    title = entry.get('title', '')
+
+                    # Match regex pattern
+                    if regex.search(title):
                         # Extract episode number
                         episode = self._extract_episode_number(title)
 
                         videos.append({
-                            "episode": episode,
-                            "title": title,
-                            "url": url,
-                            "id": video_id,
-                            "duration": float(duration) if duration != "NA" else None,
+                            'episode': episode,
+                            'title': title,
+                            'url': f"https://youtu.be/{entry.get('id')}",
+                            'id': entry.get('id'),
+                            'duration': entry.get('duration'),
                         })
-                except re.error as e:
-                    raise ValueError(f"Invalid regex pattern: {pattern} - {e}")
 
-        # Sort by episode number (nulls last)
-        videos.sort(key=lambda v: (v.get("episode") is None, v.get("episode")))
+                # Sort by episode number (nulls last) 処理済動画
+                videos.sort(key=lambda v: (v.get('episode') is None, v.get('episode')))
 
-        return videos
+                # Save to cache (abm_check pattern)
+                cache_info = {
+                    'channel_id': channel_id,
+                    'videos': videos,
+                    'cached_at': datetime.now(timezone.utc).isoformat(),
+                }
+                self._save_cache(channel_name, pattern, cache_info)
+
+                return videos
+
+        except re.error as e:
+            raise ValueError(f"Invalid regex pattern: {pattern} - {e}")
+        except yt_dlp.utils.ExtractorError as e:
+            raise RuntimeError(f"yt-dlp error extracting videos: {e}")
+        except yt_dlp.utils.DownloadError as e:
+            raise RuntimeError(f"Download error for {yt_url}: {e}")
 
     def scan_channel_fresh_videos(
         self,
@@ -161,6 +201,7 @@ class YouTubeScanner:
     ) -> List[Dict[str, Any]]:
         """
         Scan channel and return only videos not in existing_videos
+        Uses cache for speed if available
 
         Args:
             channel_name: Channel handle
@@ -171,6 +212,7 @@ class YouTubeScanner:
         Returns:
             List of new video dicts
         """
+        # Get all videos (checks cache first)
         all_videos = self.scan_channel(channel_name, pattern, limit)
 
         # Get set of existing video IDs

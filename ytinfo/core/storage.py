@@ -185,4 +185,9 @@ class Storage:
             String with one URL per line
         """
         videos = self.get_videos(channel_name, series_name)
-        return "\n".join(v["url"] for v in videos)
+        urls = []
+        for video in videos:
+            url = video.get("url")
+            if url:
+                urls.append(url)
+        return "\n".join(urls)
