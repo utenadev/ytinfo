@@ -49,10 +49,12 @@ class Storage:
     def save(self) -> None:
         """Save state to file with exclusive lock"""
         try:
+            self.state_file.parent.mkdir(parents=True, exist_ok=True)  # Ensure dir exists
             with open(self.state_file, "w", encoding="utf-8") as f:
                 # Acquire exclusive lock before writing
                 portalocker.lock(f, portalocker.LOCK_EX)
                 json.dump(self.state, f, indent=2, ensure_ascii=False)
+                f.flush()  # Force write
                 # Lock is released automatically when file is closed
         except (OSError, portalocker.LockException) as e:
             raise RuntimeError(f"Failed to save state file: {e}")
@@ -146,8 +148,7 @@ class Storage:
         # Add new videos, update existing ones
         for video in videos:
             video_id = video.get("id")
-            if video_id not in existing_videos:
-                existing_videos[video_id] = video
+            existing_videos[video_id] = video  # Always set to update
 
         # Convert back to sorted list
         series["videos"] = list(existing_videos.values())
@@ -158,8 +159,11 @@ class Storage:
         # Update metadata
         now = datetime.now(timezone.utc).isoformat()
         series["last_updated"] = now
-        series["video_count"] = len(videos)
+        series["video_count"] = len(series["videos"])
         self.state["channels"][channel_name]["last_scanned"] = now
+
+        # Save to disk
+        self.save()
 
         return len(new_videos)
 
