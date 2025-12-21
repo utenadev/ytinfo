@@ -1,6 +1,7 @@
 """YouTube channel video scanner using yt-dlp (library mode)"""
 import re
 import json
+import os
 import yt_dlp
 import time
 from typing import List, Dict, Any, Optional
@@ -22,9 +23,15 @@ class YouTubeScanner:
         """
         self.verbose = verbose
 
-        # Cache configuration (abm_check pattern)
+        # Cache configuration with environment variable support
         if cache_dir is None:
-            cache_dir = Path.home() / ".config" / "ytinfo" / "cache"
+            # Check environment variable first, then use default
+            env_path = os.environ.get("YTINFO_CONFIG_DIR")
+            if env_path:
+                cache_dir = Path(env_path) / "cache"
+            else:
+                cache_dir = Path.home() / ".config" / "ytinfo" / "cache"
+
         self.cache_dir = Path(cache_dir)
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.cache_ttl = cache_ttl

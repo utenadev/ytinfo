@@ -1,5 +1,6 @@
 """State storage management for ytinfo"""
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -16,7 +17,12 @@ class Storage:
             config_dir: Directory to store state.json (default: ~/.config/ytinfo)
         """
         if config_dir is None:
-            config_dir = Path.home() / ".config" / "ytinfo"
+            # Check environment variable first, then use default
+            env_path = os.environ.get("YTINFO_CONFIG_DIR")
+            if env_path:
+                config_dir = Path(env_path)
+            else:
+                config_dir = Path.home() / ".config" / "ytinfo"
         self.config_dir = config_dir
         self.state_file = config_dir / "state.json"
         self.state: Dict[str, Any] = {"channels": {}}
@@ -130,8 +136,17 @@ class Storage:
             if video_key not in existing:
                 new_videos.append(video)
 
-        # Add all videos (including existing ones)
-        series["videos"] = videos
+        # Merge existing and new videos (ID-based)
+        existing_videos = {v.get("id"): v for v in series["videos"]}
+
+        # Add new videos, update existing ones
+        for video in videos:
+            video_id = video.get("id")
+            if video_id not in existing_videos:
+                existing_videos[video_id] = video
+
+        # Convert back to sorted list
+        series["videos"] = list(existing_videos.values())
 
         # Sort by episode number (those with None go at the end)
         series["videos"].sort(key=lambda v: (v.get("episode") is None, v.get("episode")))
