@@ -1,0 +1,100 @@
+# ytinfo
+
+YouTube動画シリーズのエピソードを正規表現で追跡するCLIツール
+
+## 機能
+
+- **scan**: チャンネルをスキャンし、正規表現にマッチする動画を保存
+- **diff**: スキャンして新規動画のみ表示
+- **list**: 保存済み動画の一覧表示
+
+## インストール
+
+```bash
+cd ytinfo
+pip install -r requirements.txt
+pip install -e .  # 開発モードでインストール（任意）
+```
+
+## 使い方
+
+### scan: チャンネルスキャン
+
+初回スキャン（ミニアニメ全エピソード）:
+```bash
+python -m ytinfo scan @MechanicalMarie --pattern '⚙ミニアニメ⚙ 第\d+話'
+```
+
+次回予告シリーズ:
+```bash
+python -m ytinfo scan @MechanicalMarie --pattern '第\d+話「.*?」WEB次回予告'
+```
+
+### diff: 新規エピソード確認
+
+前回スキャンからの差分を表示:
+```bash
+python -m ytinfo diff @MechanicalMarie --pattern '⚙ミニアニメ⚙ 第\d+話'
+```
+
+### list: 保存済み一覧
+
+全シリーズ一覧:
+```bash
+python -m ytinfo list @MechanicalMarie
+```
+
+特定シリーズの動画一覧:
+```bash
+python -m ytinfo list @MechanicalMarie --series '⚙ミニアニメ⚙_第n話'
+```
+
+URLリストとして出力（yt-dlpにパイプ可能）:
+```bash
+python -m ytinfo list @MechanicalMarie --series '⚙ミニアニメ⚙_第n話' --format urls
+```
+
+## 状態ファイル
+
+`~/.config/ytinfo/state.json` に保存されます。
+
+書き込み権限のエラーが出る場合は、環境変数 `YTINFO_CONFIG_DIR` で変更可能:
+```bash
+export YTINFO_CONFIG_DIR=/custom/path
+```
+
+## 正規表現例
+
+### ミニアニメ
+```
+⚙ミニアニメ⚙ 第\d+話
+```
+
+### 次回予告
+```
+第\d+話「.*?」WEB次回予告
+```
+
+### 一般的なエピソード番号
+```
+第\d+話
+```
+
+## フィルターの動作
+
+- ユーザーのチャンネルは `@handle` 形式で指定
+- `scan` か `diff` 実行時のみ `yt-dlp --flat-playlist` を実行
+- `list` コマンドはローカルの state.json を表示（高速）
+- タイムアウト: スキャン最大3分
+
+## 開発
+
+型ヒントを使用:
+```python
+python -m mypy ytinfo/
+```
+
+コードフォーマット:
+```bash
+black ytinfo/ && isort ytinfo/
+```
