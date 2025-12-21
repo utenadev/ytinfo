@@ -43,16 +43,15 @@ class YouTubeScanner:
             'extract_flat': True,  # Fast mode
         }
 
-    def _get_cache_path(self, channel_name: str, pattern: str) -> Path:
-        """Get the path for a channel's cache file with pattern"""
+    def _get_cache_path(self, channel_name: str) -> Path:
+        """Get the path for a channel's cache file (channel-based only)"""
         safe_name = channel_name.replace('@', '')
-        safe_pattern = re.sub(r'\W+', '_', pattern)
-        filename = f"{safe_name}_{safe_pattern}.json"
+        filename = f"{safe_name}.json"
         return self.cache_dir / filename
 
-    def _load_cache(self, channel_name: str, pattern: str) -> Optional[Dict[str, Any]]:
-        """Load channel info from cache if valid (abm_check pattern)"""
-        cache_file = self._get_cache_path(channel_name, pattern)
+    def _load_cache(self, channel_name: str) -> Optional[Dict[str, Any]]:
+        """Load channel info from cache if valid (channel-based)"""
+        cache_file = self._get_cache_path(channel_name)
 
         if not cache_file.exists():
             return None
@@ -70,9 +69,9 @@ class YouTubeScanner:
             cache_file.unlink(missing_ok=True)
             return None
 
-    def _save_cache(self, channel_name: str, pattern: str, info: Dict[str, Any]) -> None:
-        """Save channel info to cache (abm_check pattern)"""
-        cache_file = self._get_cache_path(channel_name, pattern)
+    def _save_cache(self, channel_name: str, info: Dict[str, Any]) -> None:
+        """Save channel info to cache (channel-based)"""
+        cache_file = self._get_cache_path(channel_name)
         try:
             with open(cache_file, 'w', encoding='utf-8') as f:
                 json.dump(info, f, ensure_ascii=False, indent=2)
@@ -128,10 +127,13 @@ class YouTubeScanner:
         Returns:
             List of video dicts with keys: episode, title, url, id, duration
         """
-        # Check cache first (abm_check pattern)
-        cached = self._load_cache(channel_name, pattern)
+        # Check cache first (channel-based only)
+        cached = self._load_cache(channel_name)
         if cached:
-            return cached.get('videos', [])
+            # Filter cached videos by pattern
+            videos = cached.get('videos', [])
+            regex = re.compile(pattern)
+            return [v for v in videos if regex.search(v.get('title', ''))]
 
         # Construct full YouTube URL
         yt_url = f"https://www.youtube.com/{channel_name}/videos"
@@ -182,13 +184,27 @@ class YouTubeScanner:
                 # Sort by episode number (nulls last) 処理済動画
                 videos.sort(key=lambda v: (v.get('episode') is None, v.get('episode')))
 
-                # Save to cache (abm_check pattern)
+                # Save all videos to cache (before filtering)
+                all_videos_raw = []  # All videos from channel (unfiltered)
+                for entry in entries:
+                    if not entry:
+                        continue
+
+                    all_videos_raw.append({
+                        'episode': None,  # Episode extraction deferred to pattern match
+                        'title': entry.get('title', ''),
+                        'url': f"https://youtu.be/{entry.get('id')}",
+                        'id': entry.get('id'),
+                        'duration': entry.get('duration'),
+                    })
+
+                # Save to cache (channel-based, all videos unfiltered)
                 cache_info = {
                     'channel_id': channel_id,
-                    'videos': videos,
+                    'videos': all_videos_raw,
                     'cached_at': datetime.now(timezone.utc).isoformat(),
                 }
-                self._save_cache(channel_name, pattern, cache_info)
+                self._save_cache(channel_name, cache_info)
 
                 return videos
 
