@@ -261,20 +261,28 @@ class YouTubeScanner:
             Episode number or None if not found
         """
         # Pattern 1: 第n話 (full-width or half-width numbers)
-        match = re.search(r"第(\d+)話", title)
+        match = re.search(r"第([0-9０-９]+)話", title)
         if match:
-            return int(match.group(1))
+            # Convert full-width numbers to half-width
+            episode_str = match.group(1).translate(
+                str.maketrans('０１２３４５６７８９', '0123456789')
+            )
+            return int(episode_str)
 
-        # Pattern 2: Episode n, No. n, #n
+        # Pattern 2: Episode n, No. n, #n (with full-width number support)
         for pattern in [
-            r"[Ee]pisode\s+(\d+)",
-            r"No\.\s*(\d+)",
-            r"#\s*(\d+)",
-            r"num(?:ber)?\s*(\d+)",
+            r"[Ee]pisode\s+([0-9０-９]+)",
+            r"No\.\s*([0-9０-９]+)",
+            r"#\s*([0-9０-９]+)",
+            r"num(?:ber)?\s*([0-9０-９]+)",
         ]:
             match = re.search(pattern, title)
             if match:
-                return int(match.group(1))
+                # Convert full-width numbers to half-width
+                episode_str = match.group(1).translate(
+                    str.maketrans('０１２３４５６７８９', '0123456789')
+                )
+                return int(episode_str)
 
         # Pattern 3: n分 available (e.g., パイロット版 - 25分 販売)
         # このケースでは番号追跡が困難のためNone
