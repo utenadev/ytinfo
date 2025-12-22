@@ -1,10 +1,15 @@
 """State storage management for ytinfo"""
 import json
+import logging
 import os
-import portalocker
+import shutil
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+# Setup logger
+logger = logging.getLogger(__name__)
 
 
 class Storage:
@@ -43,20 +48,61 @@ class Storage:
                     self.state = data if isinstance(data, dict) else {"channels": {}}
                     if "channels" not in self.state:
                         self.state["channels"] = {}
-            except (json.JSONDecodeError, OSError):
+            except (json.JSONDecodeError, OSError) as e:
+                # Log error details and backup corrupt file
+                logger.error(f"Failed to load state file: {e}, file: {self.state_file}")
+
+                # Create backup of corrupt file
+                if self.state_file.exists():
+                    backup_file = str(self.state_file) + f".backup.{int(time.time())}"
+                    try:
+                        shutil.copy(self.state_file, backup_file)
+                        logger.info(f"Backup of corrupt file created: {backup_file}")
+                        print(f"Warning: Could not load state file. A backup has been saved to: {backup_file}")
+                    except OSError as backup_error:
+                        logger.error(f"Failed to create backup file: {backup_error}")
+                        print(f"Warning: Could not load state file and failed to create backup.")
+
+                print("Processing will continue with empty state.")
                 self.state = {"channels": {}}
 
     def save(self) -> None:
-        """Save state to file with exclusive lock"""
+        """Save state to file atomically using temporary file + rename"""
+        # Use atomic write pattern: write to temp file, then rename
+        # This ensures the original file is never truncated during write
+        temp_file = Path(str(self.state_file) + ".tmp")
+
         try:
             self.state_file.parent.mkdir(parents=True, exist_ok=True)  # Ensure dir exists
-            with open(self.state_file, "w", encoding="utf-8") as f:
-                # Acquire exclusive lock before writing
-                portalocker.lock(f, portalocker.LOCK_EX)
+
+            # Write to temporary file first
+            with open(temp_file, "w", encoding="utf-8") as f:
                 json.dump(self.state, f, indent=2, ensure_ascii=False)
-                f.flush()  # Force write
-                # Lock is released automatically when file is closed
-        except (OSError, portalocker.LockException) as e:
+                f.flush()  # Force write to disk
+
+            # Atomically replace the original file
+            # os.replace() is atomic on POSIX systems (Linux/macOS)
+            # On Windows, it's atomic for files within the same filesystem
+            os.replace(temp_file, self.state_file)
+
+            logger.debug(f"State file saved atomically: {self.state_file}")
+
+        except OSError as e:
+            # Clean up temporary file if it exists
+            if temp_file.exists():
+                try:
+                    temp_file.unlink()
+                except OSError:
+                    pass  # Ignore cleanup errors
+            raise RuntimeError(f"Failed to save state file: {e}")
+        except Exception as e:
+            # Unexpected error - ensure temp file is cleaned up
+            if temp_file.exists():
+                try:
+                    temp_file.unlink()
+                except OSError:
+                    pass
+            logger.error(f"Unexpected error saving state file: {e}")
             raise RuntimeError(f"Failed to save state file: {e}")
 
     def get_channel(self, channel_name: str) -> Optional[Dict[str, Any]]:
