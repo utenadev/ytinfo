@@ -52,10 +52,16 @@ tasks:
   # Code Quality
   # ========================================================================
 
-  lint:
+  mypy:
     desc: Run mypy type checking
     cmds:
       - "{{.PYTHON}} -m mypy {{.PACKAGE_NAME}}/"
+    silent: false
+
+  lint:
+    desc: Run mypy type checking (alias for mypy)
+    cmds:
+      - task: mypy
     silent: false
 
   format:
