@@ -7,13 +7,17 @@ YouTube動画シリーズのエピソードを正規表現で追跡するCLIツ�
 - **scan**: チャンネルをスキャンし、正規表現にマッチする動画を保存
 - **diff**: スキャンして新規動画のみ表示
 - **list**: 保存済み動画の一覧表示
+- **全角数字対応**: `第１話`、`第１０話` などの全角数字を認識
 
 ## インストール
 
 ```bash
-cd ytinfo
-pip install -r requirements.txt
-pip install -e .  # 開発モードでインストール（任意）
+# リポジトリのクローン
+ghq get github.com/utenadev/ytinfo
+cd $(ghq root)/github.com/utenadev/ytinfo
+
+# インストール
+pip install -e .
 ```
 
 ## 使い方
@@ -22,36 +26,36 @@ pip install -e .  # 開発モードでインストール（任意）
 
 初回スキャン（ミニアニメ全エピソード）:
 ```bash
-python -m ytinfo scan @MechanicalMarie --pattern '⚙ミニアニメ⚙ 第\d+話'
+ytinfo scan @MechanicalMarie --pattern '⚙ミニアニメ⚙ 第\d+話'
 ```
 
 次回予告シリーズ:
 ```bash
-python -m ytinfo scan @MechanicalMarie --pattern '第\d+話「.*?」WEB次回予告'
+ytinfo scan @MechanicalMarie --pattern '第\d+話「.*?」WEB次回予告'
 ```
 
 ### diff: 新規エピソード確認
 
 前回スキャンからの差分を表示:
 ```bash
-python -m ytinfo diff @MechanicalMarie --pattern '⚙ミニアニメ⚙ 第\d+話'
+ytinfo diff @MechanicalMarie --pattern '⚙ミニアニメ⚙ 第\d+話'
 ```
 
 ### list: 保存済み一覧
 
 全シリーズ一覧:
 ```bash
-python -m ytinfo list @MechanicalMarie
+ytinfo list @MechanicalMarie
 ```
 
 特定シリーズの動画一覧:
 ```bash
-python -m ytinfo list @MechanicalMarie --series '⚙ミニアニメ⚙_第n話'
+ytinfo list @MechanicalMarie --series '⚙ミニアニメ⚙_第n話'
 ```
 
 URLリストとして出力（yt-dlpにパイプ可能）:
 ```bash
-python -m ytinfo list @MechanicalMarie --series '⚙ミニアニメ⚙_第n話' --format urls
+ytinfo list @MechanicalMarie --series '⚙ミニアニメ⚙_第n話' --format urls
 ```
 
 ## 状態ファイル
@@ -80,6 +84,13 @@ export YTINFO_CONFIG_DIR=/custom/path
 第\d+話
 ```
 
+## 全角数字対応
+
+日本語コンテンツに対応するため、全角数字も認識します：
+- `第１話` → episode 1
+- `第１０話` → episode 10
+- `第０１話` → episode 1（ゼロ埋め対応）
+
 ## フィルターの動作
 
 - ユーザーのチャンネルは `@handle` 形式で指定
@@ -106,15 +117,17 @@ task --list
 
 # タスク実行例
 task test           # テスト実行
-task lint           # 型チェック
+task mypy           # 型チェック
+task lint           # 型チェック（mypyのエイリアス）
 task format         # コードフォーマット
-task check-all      # 全品質チェック（lint + format-check + test）
+task check-all      # 全品質チェック（mypy + format-check + test）
 task clean          # キャッシュ削除
+task install        # パッケージインストール
 ```
 
 ### 手動実行
 
-型ヒントを使用:
+型チェック:
 ```bash
 python -m mypy ytinfo/
 ```
@@ -128,3 +141,11 @@ black ytinfo/ && isort ytinfo/
 ```bash
 python -m pytest tests/ -v
 ```
+
+## ライセンス
+
+MIT License
+
+## リポジトリ
+
+https://github.com/utenadev/ytinfo
