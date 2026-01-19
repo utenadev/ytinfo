@@ -26,6 +26,43 @@ tasks:
       - "{{.PYTHON}} -m pip install -e '.[dev]'"
     silent: false
 
+  pre-commit-install:
+    desc: Install and setup pre-commit hooks
+    cmds:
+      - "{{.PYTHON}} -m pip install pre-commit"
+      - "pre-commit install"
+    silent: false
+
+  pre-commit-run:
+    desc: Run pre-commit checks on all files
+    cmds:
+      - "pre-commit run --all-files"
+    silent: false
+
+  pre-commit-update:
+    desc: Update pre-commit hooks to latest versions
+    cmds:
+      - "pre-commit autoupdate"
+    silent: false
+
+  pip-list:
+    desc: List installed packages
+    cmds:
+      - "{{.PYTHON}} -m pip list"
+    silent: false
+
+  pip-outdated:
+    desc: Show outdated packages
+    cmds:
+      - "{{.PYTHON}} -m pip list --outdated"
+    silent: false
+
+  pip-upgrade:
+    desc: Upgrade pip to latest version
+    cmds:
+      - "{{.PYTHON}} -m pip install --upgrade pip"
+    silent: false
+
   # ========================================================================
   # Testing
   # ========================================================================
