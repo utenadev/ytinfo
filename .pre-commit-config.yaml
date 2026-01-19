@@ -1,0 +1,29 @@
+repos:
+  - repo: local
+    hooks:
+      - id: black
+        name: Format code with black
+        entry: black
+        language: system
+        types: [python]
+        args: [--quiet]
+
+      - id: isort
+        name: Sort imports with isort
+        entry: isort
+        language: system
+        types: [python]
+
+      - id: mypy
+        name: Type check with mypy
+        entry: mypy
+        language: system
+        types: [python]
+        args: [ytinfo/]
+
+      - id: pytest
+        name: Run tests
+        entry: pytest
+        language: system
+        args: [tests/, -v, --tb=short]
+        pass_filenames: false

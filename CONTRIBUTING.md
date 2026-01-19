@@ -25,6 +25,7 @@ pip install -e '.[dev]'
 - **mypy**: 型チェッカー
 - **black**: コードフォーマッタ
 - **isort**: インポートソーター
+- **pre-commit**: コミット前自動チェック
 
 ## 開発ワークフロー
 
@@ -34,12 +35,24 @@ pip install -e '.[dev]'
 git checkout -b feature/your-feature-name
 ```
 
-### 2. コード変更
-
-### 3. 品質チェック
+### 2. pre-commit の設定（推奨）
 
 ```bash
-# 全品質チェック（推奨）
+# pre-commit のインストール
+pip install pre-commit
+
+# pre-commit フックの有効化
+pre-commit install
+```
+
+これでコミット時に自動的にフォーマット、型チェック、テストが実行されます。
+
+### 3. コード変更
+
+### 4. 品質チェック
+
+```bash
+# 手動実行する場合
 task check-all
 
 # または個別実行

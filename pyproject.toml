@@ -41,6 +41,7 @@ dev = [
     "black",
     "isort",
     "pytest",
+    "pre-commit",
 ]
 
 [project.scripts]
