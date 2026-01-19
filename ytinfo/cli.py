@@ -176,17 +176,17 @@ def diff(
         updated_videos = scanner.scan_channel(channel, pattern, limit)
 
         # Find videos not in existing
-        existing_ids = {v.get("id") for v in existing_videos}
-        new_videos = [v for v in updated_videos if v.get("id") not in existing_ids]
+        existing_ids = {v.id for v in existing_videos}
+        new_videos = [v for v in updated_videos if v.id not in existing_ids]
 
         if new_videos:
             click.echo(f"Found {len(new_videos)} new video(s):\n", err=True)
 
             for video in new_videos:
-                title = video.get("title", "")
-                url = video.get("url", "")
-                duration = video.get("duration", 0)
-                episode = video.get("episode", "?")
+                title = video.title
+                url = video.url
+                duration = video.duration or 0
+                episode = video.episode or "?"
 
                 # Color-coded episode
                 ep_str = click.style(f"#{episode}", fg="yellow", bold=True) if color else f"#{episode}"
@@ -264,7 +264,7 @@ def list(ctx: click.Context, channel: str, series: Optional[str], fmt: str):
         click.echo(f"No data found for channel: {channel}", err=True)
         return
 
-    if series and series not in channel_data["series"]:
+    if series and series not in channel_data.series:
         click.echo(f"No series '{series}' found in channel: {channel}", err=True)
         return
 
@@ -277,21 +277,33 @@ def list(ctx: click.Context, channel: str, series: Optional[str], fmt: str):
         elif fmt == "json":
             # Output as JSON
             import json
+            from ytinfo.core.storage import State
             videos = storage.get_videos(channel, series)
-            click.echo(json.dumps(videos, indent=2, ensure_ascii=False))
+            # Convert Video dataclasses to dicts for JSON serialization
+            videos_dict = [
+                {
+                    "id": v.id,
+                    "title": v.title,
+                    "url": v.url,
+                    "episode": v.episode,
+                    "duration": v.duration,
+                }
+                for v in videos
+            ]
+            click.echo(json.dumps(videos_dict, indent=2, ensure_ascii=False))
 
         else:  # table
             if series:
                 # Single series
-                series_data = channel_data["series"][series]
+                series_data = channel_data.series[series]
                 click.echo(f"Series: {series}", err=True)
-                click.echo(f"Videos: {series_data['video_count']}\n", err=True)
+                click.echo(f"Videos: {series_data.video_count}\n", err=True)
 
-                for i, video in enumerate(series_data["videos"], 1):
-                    episode = video.get("episode", "?")
-                    title = video.get("title", "")
-                    url = video.get("url", "")
-                    duration = video.get("duration")
+                for i, video in enumerate(series_data.videos, 1):
+                    episode = video.episode or "?"
+                    title = video.title
+                    url = video.url
+                    duration = video.duration
 
                     duration_str = f"{duration:.0f}s" if duration else "??s"
 
@@ -302,12 +314,12 @@ def list(ctx: click.Context, channel: str, series: Optional[str], fmt: str):
             else:
                 # All series in this channel
                 click.echo(f"Channel: {channel}", err=True)
-                click.echo(f"Series count: {len(channel_data['series'])}\n", err=True)
+                click.echo(f"Series count: {len(channel_data.series)}\n", err=True)
 
-                for series_name, series_data in sorted(channel_data["series"].items()):
-                    video_count = series_data.get("video_count", 0)
-                    pattern = series_data.get("pattern", "")
-                    last_updated = series_data.get("last_updated", "never")
+                for series_name, series_data in sorted(channel_data.series.items()):
+                    video_count = series_data.video_count
+                    pattern = series_data.pattern
+                    last_updated = series_data.last_updated or "never"
 
                     click.echo(
                         f"  {series_name}\n"
