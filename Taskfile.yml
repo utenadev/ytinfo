@@ -1,0 +1,141 @@
+version: '3'
+
+vars:
+  PYTHON: python
+  PACKAGE_NAME: ytinfo
+
+tasks:
+  default:
+    desc: Show available tasks
+    cmds:
+      - task --list
+
+  # ========================================================================
+  # Development Tasks
+  # ========================================================================
+
+  install:
+    desc: Install package in development mode
+    cmds:
+      - "{{.PYTHON}} -m pip install -e ."
+    silent: false
+
+  install-dev:
+    desc: Install package with dev dependencies
+    cmds:
+      - "{{.PYTHON}} -m pip install -e '.[dev]'"
+    silent: false
+
+  # ========================================================================
+  # Testing
+  # ========================================================================
+
+  test:
+    desc: Run all tests
+    cmds:
+      - "{{.PYTHON}} -m pytest tests/ -v"
+    silent: false
+
+  test-short:
+    desc: Run tests with short output
+    cmds:
+      - "{{.PYTHON}} -m pytest tests/ -v --tb=short"
+    silent: false
+
+  test-coverage:
+    desc: Run tests with coverage report
+    cmds:
+      - "{{.PYTHON}} -m pytest tests/ --cov={{.PACKAGE_NAME}} --cov-report=html --cov-report=term"
+    silent: false
+
+  # ========================================================================
+  # Code Quality
+  # ========================================================================
+
+  lint:
+    desc: Run mypy type checking
+    cmds:
+      - "{{.PYTHON}} -m mypy {{.PACKAGE_NAME}}/"
+    silent: false
+
+  format:
+    desc: Format code with black and isort
+    cmds:
+      - "black {{.PACKAGE_NAME}}/"
+      - "isort {{.PACKAGE_NAME}}/"
+    silent: false
+
+  format-check:
+    desc: Check code formatting without making changes
+    cmds:
+      - "black --check {{.PACKAGE_NAME}}/"
+      - "isort --check-only {{.PACKAGE_NAME}}/"
+    silent: false
+
+  check-all:
+    desc: Run all quality checks (lint + format-check + test)
+    cmds:
+      - task: lint
+      - task: format-check
+      - task: test
+
+  # ========================================================================
+  # CLI Operations
+  # ========================================================================
+
+  scan:
+    desc: "Scan a YouTube channel (usage: task scan -- @ChannelName --pattern 'PATTERN')"
+    cmds:
+      - "{{.PYTHON}} -m {{.PACKAGE_NAME}} scan {{.CLI_ARGS}}"
+    silent: false
+
+  diff:
+    desc: "Show new videos not in storage (usage: task diff -- @ChannelName --pattern 'PATTERN')"
+    cmds:
+      - "{{.PYTHON}} -m {{.PACKAGE_NAME}} diff {{.CLI_ARGS}}"
+    silent: false
+
+  list:
+    desc: "List stored videos (usage: task list -- @ChannelName [--series NAME])"
+    cmds:
+      - "{{.PYTHON}} -m {{.PACKAGE_NAME}} list {{.CLI_ARGS}}"
+    silent: false
+
+  # ========================================================================
+  # Cleanup
+  # ========================================================================
+
+  clean:
+    desc: Remove Python cache and build artifacts
+    cmds:
+      - "find . -type d -name '__pycache__' -exec rm -rf {} +"
+      - "find . -type f -name '*.pyc' -delete"
+      - "find . -type f -name '*.pyo' -delete"
+      - "rm -rf .pytest_cache .mypy_cache .coverage htmlcov"
+      - "rm -rf build dist *.egg-info"
+    ignore_error: true
+    silent: false
+
+  clean-all:
+    desc: Remove cache, state, and all generated files
+    cmds:
+      - task: clean
+      - "rm -rf ~/.config/{{.PACKAGE_NAME}}"
+    ignore_error: true
+    silent: false
+
+  # ========================================================================
+  # Build & Release
+  # ========================================================================
+
+  build:
+    desc: Build distribution packages
+    cmds:
+      - "{{.PYTHON}} -m build"
+    silent: false
+
+  publish:
+    desc: Publish to PyPI (requires twine)
+    cmds:
+      - "{{.PYTHON}} -m twine upload dist/*"
+    silent: false

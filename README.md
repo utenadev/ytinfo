@@ -89,12 +89,42 @@ export YTINFO_CONFIG_DIR=/custom/path
 
 ## 開発
 
+### go-task の使用（推奨）
+
+[go-task](https://taskfile.dev/) をインストールすると、開発タスクを簡単に実行できます：
+
+```bash
+# インストール
+# macOS/Linux (Homebrew)
+brew install go-task
+
+# またはバイナリをダウンロード
+curl -sL https://taskfile.dev/install.sh | sh
+
+# 利用可能なタスク一覧
+task --list
+
+# タスク実行例
+task test           # テスト実行
+task lint           # 型チェック
+task format         # コードフォーマット
+task check-all      # 全品質チェック（lint + format-check + test）
+task clean          # キャッシュ削除
+```
+
+### 手動実行
+
 型ヒントを使用:
-```python
+```bash
 python -m mypy ytinfo/
 ```
 
 コードフォーマット:
 ```bash
 black ytinfo/ && isort ytinfo/
+```
+
+テスト実行:
+```bash
+python -m pytest tests/ -v
 ```

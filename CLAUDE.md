@@ -8,17 +8,41 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 開発コマンド
 
-### テスト実行
+### go-task の使用（推奨）
+
+プロジェクトでは [go-task](https://taskfile.dev/) をタスクランナーとして使用しています。
+
+```bash
+# 利用可能なタスク一覧
+task --list
+
+# よく使うタスク
+task test           # テスト実行
+task lint           # 型チェック (mypy)
+task format         # コードフォーマット (black + isort)
+task check-all      # 全品質チェック
+task clean          # キャッシュ削除
+task install        # パッケージインストール
+
+# CLI 操作
+task scan -- @ChannelName --pattern 'PATTERN'
+task diff -- @ChannelName --pattern 'PATTERN'
+task list -- @ChannelName
+```
+
+### 手動実行
+
+テスト実行:
 ```bash
 python -m pytest tests/ -v
 ```
 
-### 型チェック
+型チェック:
 ```bash
 python -m mypy ytinfo/
 ```
 
-### コードフォーマット
+コードフォーマット:
 ```bash
 black ytinfo/ && isort ytinfo/
 ```
@@ -128,7 +152,7 @@ tests/
 
 ## 既知の未実装機能（将来的な改善）
 
-- `regex` パッケージの使用（現在は標準 `re` を使用）
-- `pyproject.toml` によるパッケージング設定
-- リッチ UI（rich ライブラリ）
-- 並列処理（`concurrent.futures`）
+- リッチ UI（rich ライブラリによるテーブルカラー表示）
+- 並列処理（`concurrent.futures` による複数チャンネル同時スキャン）
+- メタデータ強化（アップロード日時、カテゴリ等の追加）
+- シリーズ名自動命名改善
