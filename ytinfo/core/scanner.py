@@ -63,7 +63,8 @@ class YouTubeScanner:
 
         try:
             with open(cache_file, 'r', encoding='utf-8') as f:
-                return json.load(f)
+                data: Dict[str, Any] = json.load(f)
+                return data
         except (json.JSONDecodeError, OSError):
             # Corrupted cache file, delete it
             cache_file.unlink(missing_ok=True)
@@ -98,7 +99,7 @@ class YouTubeScanner:
         try:
             with yt_dlp.YoutubeDL(self.ydl_opts) as ydl:
                 info = ydl.extract_info(yt_url, download=False)
-                channel_id = info.get('channel_id', '')
+                channel_id: str = info.get('channel_id', '')
 
                 if not channel_id.startswith("UC"):
                     raise RuntimeError(
@@ -145,7 +146,7 @@ class YouTubeScanner:
             channel_id = self.extract_channel_id(channel_name)
 
             # Scan channel using yt-dlp library
-            scan_ydl_opts = self.ydl_opts.copy()
+            scan_ydl_opts: Dict[str, Any] = self.ydl_opts.copy()
             scan_ydl_opts.update({
                 'extract_flat': True,
                 'playlist_items': f'1:{limit}',

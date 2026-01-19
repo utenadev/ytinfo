@@ -177,16 +177,16 @@ def diff(
 
         # Find videos not in existing
         existing_ids = {v.id for v in existing_videos}
-        new_videos = [v for v in updated_videos if v.id not in existing_ids]
+        new_videos = [v for v in updated_videos if v.get("id") not in existing_ids]
 
         if new_videos:
             click.echo(f"Found {len(new_videos)} new video(s):\n", err=True)
 
             for video in new_videos:
-                title = video.title
-                url = video.url
-                duration = video.duration or 0
-                episode = video.episode or "?"
+                title = video.get("title", "")
+                url = video.get("url", "")
+                duration = video.get("duration", 0)
+                episode = video.get("episode", "?")
 
                 # Color-coded episode
                 ep_str = click.style(f"#{episode}", fg="yellow", bold=True) if color else f"#{episode}"

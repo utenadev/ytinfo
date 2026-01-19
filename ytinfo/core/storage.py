@@ -273,17 +273,17 @@ class Storage:
         existing = {(v.id, v.episode) for v in series.videos}
 
         new_videos = []
-        for video in videos:
-            video_key = (video.get("id"), video.get("episode"))
+        for video_input in videos:
+            video_key = (video_input.get("id"), video_input.get("episode"))
             if video_key not in existing:
-                new_videos.append(video)
+                new_videos.append(video_input)
 
         # Convert input videos to Video dataclass objects
         video_dict = {v.id: v for v in series.videos}
 
         # Add new videos, update existing ones
         for video_data in videos:
-            video = Video(
+            video: Video = Video(
                 id=video_data["id"],
                 title=video_data["title"],
                 url=video_data["url"],
