@@ -142,6 +142,12 @@ black ytinfo/ && isort ytinfo/
 python -m pytest tests/ -v
 ```
 
+## ドキュメント
+
+- [変更履歴](docs/changelog.md)
+- [コントリビューションガイド](docs/contributing.md)
+- [AIアシスタント向けガイド](docs/agents.md)
+
 ## ライセンス
 
 MIT License

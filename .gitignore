@@ -1,5 +1,6 @@
 # Python
 __pycache__/
+__pycache__/*/
 *.pyc
 *.pyo
 *.pyd
@@ -9,6 +10,7 @@ htmlcov/
 *.egg-info/
 dist/
 build/
+scripts/__pycache__/
 
 # Virtual environments
 venv/
