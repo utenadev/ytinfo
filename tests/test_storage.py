@@ -6,7 +6,7 @@ import pytest
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
-from ytinfo.core.storage import Storage
+from ytinfo.core.storage import Storage, State, Channel
 
 
 # Helper functions for multiprocessing tests
@@ -64,7 +64,11 @@ class TestStorageMerge:
         new_count = self.storage.save_videos("@test", "anime", videos)
 
         assert new_count == 1
-        assert self.storage.get_videos("@test", "anime") == videos
+        # get_videos() returns List[Video] now
+        saved_videos = self.storage.get_videos("@test", "anime")
+        assert len(saved_videos) == 1
+        assert saved_videos[0].id == "vid1"
+        assert saved_videos[0].title == "第1話"
 
     def test_merge_by_id_no_duplicates(self):
         """Test that videos are merged by ID and no duplicates created"""
@@ -90,9 +94,9 @@ class TestStorageMerge:
         assert len(merged) == 3
 
         # Verify vid2 was updated (ID-based merge)
-        vid2 = next(v for v in merged if v["id"] == "vid2")
-        assert vid2["title"] == "第2話 updated"
-        assert vid2["duration"] == 200
+        vid2 = next(v for v in merged if v.id == "vid2")
+        assert vid2.title == "第2話 updated"
+        assert vid2.duration == 200
 
     def test_merge_preserves_existing_non_overlapping(self):
         """Test that existing videos not in new list are preserved"""
@@ -114,13 +118,14 @@ class TestStorageMerge:
         assert len(merged) == 2
 
         # Both videos should still exist
-        assert any(v["id"] == "vid1" for v in merged)
-        assert any(v["id"] == "vid2" for v in merged)
+        assert any(v.id == "vid1" for v in merged)
+        assert any(v.id == "vid2" for v in merged)
 
         # Verify episode count is accurate (not truncated by limit)
         series = self.storage.get_series("@test", "anime")
         # video_count should reflect saved videos (videos2) but actual count should be 2
-        assert len(series["videos"]) == 2
+        assert len(series.videos) == 2
+
 
     def test_sort_by_episode(self):
         """Test that videos are sorted by episode number"""
@@ -132,7 +137,7 @@ class TestStorageMerge:
         self.storage.save_videos("@test", "anime", videos)
 
         saved = self.storage.get_videos("@test", "anime")
-        episodes = [v["episode"] for v in saved]
+        episodes = [v.episode for v in saved]
         assert episodes == [1, 2, 3]
 
     def test_sort_with_none_episodes(self):
@@ -145,9 +150,9 @@ class TestStorageMerge:
         self.storage.save_videos("@test", "anime", videos)
 
         saved = self.storage.get_videos("@test", "anime")
-        first_two = [v["episode"] for v in saved[:2]]
+        first_two = [v.episode for v in saved[:2]]
         assert first_two == [1, 2]
-        assert saved[-1]["episode"] is None
+        assert saved[-1].episode is None
 
 
 class TestStorageEnvironment:
@@ -161,7 +166,8 @@ class TestStorageEnvironment:
             os.environ["YTINFO_CONFIG_DIR"] = str(tmpdir)
 
             storage = Storage()
-            storage.state = {"channels": {"@test": {"channel_id": "UCxxx"}}}
+            from ytinfo.core.storage import State, Channel
+            storage.state = State(channels={"@test": Channel(name="@test", channel_id="UCxxx")})
             storage.save()
 
             assert (tmpdir / "state.json").exists()
@@ -193,7 +199,7 @@ class TestStorageFileLock:
             storage_b.load()
             all_videos = storage_b.get_videos("@test", "anime")
             assert len(all_videos) == 1
-            assert all_videos[0]["id"] == "vid1"
+            assert all_videos[0].id == "vid1"
 
         finally:
             import shutil
@@ -208,7 +214,7 @@ class TestStorageAtomicWriteAndRobustness:
         tmpdir = Path(tempfile.mkdtemp())
         try:
             storage = Storage(config_dir=tmpdir)
-            storage.state = {"channels": {"@test": {"channel_id": "UCxxx"}}}
+            storage.state = State(channels={"@test": Channel(name="@test", channel_id="UCxxx", series={})})
             storage.save()
 
             # Verify state.json exists
@@ -267,16 +273,16 @@ class TestStorageAtomicWriteAndRobustness:
             print(f"Expected videos: {total_expected}")
 
             # Check for duplicates
-            video_ids = [v["id"] for v in all_videos]
+            video_ids = [v.id for v in all_videos]
             assert len(video_ids) == len(set(video_ids)), "Duplicate videos detected!"
 
             # Check for data corruption
             for video in all_videos:
-                assert "id" in video
-                assert "episode" in video
-                assert "title" in video
-                assert "url" in video
-                assert video["id"].startswith("vid_p")
+                assert video.id is not None
+                assert video.episode is not None
+                assert video.title is not None
+                assert video.url is not None
+                assert video.id.startswith("vid_p")
 
             # Runtime assert: We should have all videos from all processes
             # (This may fail due to race conditions even with atomic writes,
@@ -300,7 +306,7 @@ class TestStorageAtomicWriteAndRobustness:
             storage = Storage(config_dir=tmpdir)
 
             # Verify state is empty (loaded after corruption)
-            assert storage.state == {"channels": {}}
+            assert storage.state.channels == {}
 
             # Verify backup file was created
             backup_files = list(tmpdir.glob("state.json.backup.*"))
@@ -322,7 +328,7 @@ class TestStorageAtomicWriteAndRobustness:
         tmpdir = Path(tempfile.mkdtemp())
         try:
             storage = Storage(config_dir=tmpdir)
-            storage.state = {"channels": {"@test": {"channel_id": "UCxxx"}}}
+            storage.state = State(channels={"@test": Channel(name="@test", channel_id="UCxxx", series={})})
 
             # Make directory read-only (Unix only)
             os.chmod(tmpdir, 0o444)
@@ -349,7 +355,7 @@ class TestStorageAtomicWriteAndRobustness:
             storage = Storage(config_dir=tmpdir)
 
             # Should have empty state
-            assert storage.state == {"channels": {}}
+            assert storage.state.channels == {}
 
         finally:
             import shutil
@@ -360,7 +366,7 @@ class TestStorageAtomicWriteAndRobustness:
         tmpdir = Path(tempfile.mkdtemp())
         try:
             storage = Storage(config_dir=tmpdir)
-            storage.state = {"channels": {"@test": {"channel_id": "UCxxx"}}}
+            storage.state = State(channels={"@test": Channel(name="@test", channel_id="UCxxx", series={})})
 
             # Mock json.dump to raise an exception
             with patch('json.dump') as mock_dump:

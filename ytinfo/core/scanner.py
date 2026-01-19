@@ -1,5 +1,5 @@
 """YouTube channel video scanner using yt-dlp (library mode)"""
-import re
+import regex as re
 import json
 import os
 import yt_dlp

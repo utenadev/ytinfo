@@ -4,7 +4,7 @@
 YouTubeチャンネルの動画をカテゴリ分類してパターン分析
 """
 
-import re
+import regex as re
 from collections import defaultdict
 from typing import Dict, List, Tuple
 

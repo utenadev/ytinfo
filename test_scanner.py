@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """テストスクリプト: yt-dlpの高速動作確認"""
 import subprocess
-import re
+import regex as re
 
 # 生成AIのためのヘルパーツール
 # YouTubeチャンネルの動画一覧を素早く取得するテスト

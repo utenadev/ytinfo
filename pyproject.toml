@@ -1,0 +1,70 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ytinfo"
+version = "0.1.0"
+description = "YouTube動画シリーズのエピソードを正規表現で追跡するCLIツール"
+readme = "README.md"
+requires-python = ">=3.8"
+license = {text = "MIT"}
+authors = [
+    {name = "kench"}
+]
+keywords = ["youtube", "cli", "regex", "episode-tracker"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Video",
+    "Topic :: Utilities",
+]
+
+dependencies = [
+    "yt-dlp>=2025.12.8",
+    "click>=8.1.0",
+    "regex>=2024.1.10",
+    "portalocker>=2.10.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "mypy",
+    "black",
+    "isort",
+    "pytest",
+]
+
+[project.scripts]
+ytinfo = "ytinfo.cli:cli"
+
+[project.urls]
+Homepage = "https://github.com/kench/ytinfo"
+Repository = "https://github.com/kench/ytinfo"
+Issues = "https://github.com/kench/ytinfo/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["ytinfo*"]
+
+[tool.black]
+line-length = 100
+target-version = ["py38", "py39", "py310", "py311", "py312"]
+
+[tool.isort]
+profile = "black"
+line_length = 100
+
+[tool.mypy]
+python_version = "3.8"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true

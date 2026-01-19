@@ -4,12 +4,103 @@ import logging
 import os
 import shutil
 import time
+from dataclasses import dataclass, field, asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 # Setup logger
 logger = logging.getLogger(__name__)
+
+
+# ============================================================================
+# Data Schema (dataclasses)
+# ============================================================================
+
+
+@dataclass
+class Video:
+    """Represents a single video in a series"""
+    id: str
+    title: str
+    url: str
+    episode: Optional[int] = None
+    duration: Optional[int] = None  # Duration in seconds
+
+
+@dataclass
+class Series:
+    """Represents a video series within a channel"""
+    name: str
+    pattern: str
+    last_updated: Optional[str] = None
+    video_count: int = 0
+    videos: List[Video] = field(default_factory=list)
+
+
+@dataclass
+class Channel:
+    """Represents a YouTube channel"""
+    name: str
+    channel_id: str
+    last_scanned: Optional[str] = None
+    series: Dict[str, Series] = field(default_factory=dict)
+
+
+@dataclass
+class State:
+    """Root state of the application"""
+    channels: Dict[str, Channel] = field(default_factory=dict)
+
+
+# ============================================================================
+# Helper Functions for JSON Serialization/Deserialization
+# ============================================================================
+
+
+def state_to_dict(state: State) -> dict:
+    """Convert State dataclass to dict for JSON serialization"""
+    return asdict(state)
+
+
+def dict_to_state(data: dict) -> State:
+    """Convert dict (from JSON) to State dataclass"""
+    channels = {}
+    for channel_name, channel_data in data.get("channels", {}).items():
+        series = {}
+        for series_name, series_data in channel_data.get("series", {}).items():
+            videos = [
+                Video(
+                    id=video_data["id"],
+                    title=video_data["title"],
+                    url=video_data["url"],
+                    episode=video_data.get("episode"),
+                    duration=video_data.get("duration"),
+                )
+                for video_data in series_data.get("videos", [])
+            ]
+
+            series[series_name] = Series(
+                name=series_name,
+                pattern=series_data["pattern"],
+                last_updated=series_data.get("last_updated"),
+                video_count=len(videos),
+                videos=videos,
+            )
+
+        channels[channel_name] = Channel(
+            name=channel_name,
+            channel_id=channel_data["channel_id"],
+            last_scanned=channel_data.get("last_scanned"),
+            series=series,
+        )
+
+    return State(channels=channels)
+
+
+# ============================================================================
+# Storage Class
+# ============================================================================
 
 
 class Storage:
@@ -31,7 +122,7 @@ class Storage:
                 config_dir = Path.home() / ".config" / "ytinfo"
         self.config_dir = config_dir
         self.state_file = config_dir / "state.json"
-        self.state: Dict[str, Any] = {"channels": {}}
+        self.state: State = State()  # Use State dataclass
         self._ensure_config_dir()
         self.load()
 
@@ -45,9 +136,10 @@ class Storage:
             try:
                 with open(self.state_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                    self.state = data if isinstance(data, dict) else {"channels": {}}
-                    if "channels" not in self.state:
-                        self.state["channels"] = {}
+                    if isinstance(data, dict):
+                        self.state = dict_to_state(data)
+                    else:
+                        self.state = State()  # Empty state
             except (json.JSONDecodeError, OSError) as e:
                 # Log error details and backup corrupt file
                 logger.error(f"Failed to load state file: {e}, file: {self.state_file}")
@@ -64,7 +156,7 @@ class Storage:
                         print(f"Warning: Could not load state file and failed to create backup.")
 
                 print("Processing will continue with empty state.")
-                self.state = {"channels": {}}
+                self.state = State()  # Empty state
 
     def save(self) -> None:
         """Save state to file atomically using temporary file + rename"""
@@ -75,9 +167,9 @@ class Storage:
         try:
             self.state_file.parent.mkdir(parents=True, exist_ok=True)  # Ensure dir exists
 
-            # Write to temporary file first
+            # Write to temporary file first (convert State to dict)
             with open(temp_file, "w", encoding="utf-8") as f:
-                json.dump(self.state, f, indent=2, ensure_ascii=False)
+                json.dump(state_to_dict(self.state), f, indent=2, ensure_ascii=False)
                 f.flush()  # Force write to disk
 
             # Atomically replace the original file
@@ -105,56 +197,54 @@ class Storage:
             logger.error(f"Unexpected error saving state file: {e}")
             raise RuntimeError(f"Failed to save state file: {e}")
 
-    def get_channel(self, channel_name: str) -> Optional[Dict[str, Any]]:
+    def get_channel(self, channel_name: str) -> Optional[Channel]:
         """Get channel data"""
-        return self.state["channels"].get(channel_name)
+        return self.state.channels.get(channel_name)
 
-    def get_series(self, channel_name: str, series_name: str) -> Optional[Dict[str, Any]]:
+    def get_series(self, channel_name: str, series_name: str) -> Optional[Series]:
         """Get series data"""
         channel = self.get_channel(channel_name)
-        if not channel or "series" not in channel:
+        if not channel:
             return None
-        return channel["series"].get(series_name)
+        return channel.series.get(series_name)
 
     def create_or_update_channel(
         self, channel_name: str, channel_id: str
-    ) -> Dict[str, Any]:
+    ) -> Channel:
         """Create or update a channel entry"""
-        if channel_name not in self.state["channels"]:
-            self.state["channels"][channel_name] = {
-                "channel_id": channel_id,
-                "last_scanned": None,
-                "series": {},
-            }
-        channel = self.state["channels"][channel_name]
+        if channel_name not in self.state.channels:
+            self.state.channels[channel_name] = Channel(
+                name=channel_name,
+                channel_id=channel_id,
+            )
+
+        channel = self.state.channels[channel_name]
 
         # Update channel ID if provided
-        if "channel_id" not in channel or not channel["channel_id"]:
-            channel["channel_id"] = channel_id
+        if not channel.channel_id:
+            channel.channel_id = channel_id
 
         return channel
 
     def create_or_update_series(
         self, channel_name: str, series_name: str, pattern: str
-    ) -> Dict[str, Any]:
+    ) -> Series:
         """Create or update a series entry"""
         channel = self.get_channel(channel_name)
         if not channel:
             raise ValueError(f"Channel '{channel_name}' not found")
 
-        if series_name not in channel["series"]:
-            channel["series"][series_name] = {
-                "pattern": pattern,
-                "last_updated": None,
-                "video_count": 0,
-                "videos": [],
-            }
+        if series_name not in channel.series:
+            channel.series[series_name] = Series(
+                name=series_name,
+                pattern=pattern,
+            )
 
-        series = channel["series"][series_name]
+        series = channel.series[series_name]
 
         # Update pattern if provided
         if pattern:
-            series["pattern"] = pattern
+            series.pattern = pattern
 
         return series
 
@@ -176,11 +266,11 @@ class Storage:
             Number of new videos added
         """
         # Ensure series exists
-        if series_name not in self.state["channels"][channel_name]["series"]:
+        if series_name not in self.state.channels[channel_name].series:
             raise ValueError(f"Series '{series_name}' not found in channel '{channel_name}'")
 
-        series = self.state["channels"][channel_name]["series"][series_name]
-        existing = {(v.get("id"), v.get("episode")) for v in series["videos"]}
+        series = self.state.channels[channel_name].series[series_name]
+        existing = {(v.id, v.episode) for v in series.videos}
 
         new_videos = []
         for video in videos:
@@ -188,25 +278,31 @@ class Storage:
             if video_key not in existing:
                 new_videos.append(video)
 
-        # Merge existing and new videos (ID-based)
-        existing_videos = {v.get("id"): v for v in series["videos"]}
+        # Convert input videos to Video dataclass objects
+        video_dict = {v.id: v for v in series.videos}
 
         # Add new videos, update existing ones
-        for video in videos:
-            video_id = video.get("id")
-            existing_videos[video_id] = video  # Always set to update
+        for video_data in videos:
+            video = Video(
+                id=video_data["id"],
+                title=video_data["title"],
+                url=video_data["url"],
+                episode=video_data.get("episode"),
+                duration=video_data.get("duration"),
+            )
+            video_dict[video.id] = video
 
-        # Convert back to sorted list
-        series["videos"] = list(existing_videos.values())
-
-        # Sort by episode number (those with None go at the end)
-        series["videos"].sort(key=lambda v: (v.get("episode") is None, v.get("episode")))
+        # Sort videos by episode number
+        series.videos = sorted(
+            video_dict.values(),
+            key=lambda v: (v.episode is None, v.episode)
+        )
 
         # Update metadata
         now = datetime.now(timezone.utc).isoformat()
-        series["last_updated"] = now
-        series["video_count"] = len(series["videos"])
-        self.state["channels"][channel_name]["last_scanned"] = now
+        series.last_updated = now
+        series.video_count = len(series.videos)
+        self.state.channels[channel_name].last_scanned = now
 
         # Save to disk
         self.save()
@@ -215,7 +311,7 @@ class Storage:
 
     def get_videos(
         self, channel_name: str, series_name: Optional[str] = None
-    ) -> List[Dict[str, Any]]:
+    ) -> List[Video]:
         """
         Get videos for a channel or series
 
@@ -224,20 +320,20 @@ class Storage:
             series_name: Optional series name (if None, returns all channel videos)
 
         Returns:
-            List of video dicts
+            List of Video objects
         """
         channel = self.get_channel(channel_name)
         if not channel:
             return []
 
         if series_name:
-            series = channel["series"].get(series_name)
-            return series["videos"].copy() if series else []
+            series = channel.series.get(series_name)
+            return series.videos.copy() if series else []
 
         # All videos in channel
         all_videos = []
-        for series in channel["series"].values():
-            all_videos.extend(series["videos"])
+        for series in channel.series.values():
+            all_videos.extend(series.videos)
         return all_videos
 
     def format_video_urls(
@@ -254,9 +350,5 @@ class Storage:
             String with one URL per line
         """
         videos = self.get_videos(channel_name, series_name)
-        urls = []
-        for video in videos:
-            url = video.get("url")
-            if url:
-                urls.append(url)
+        urls = [video.url for video in videos if video.url]
         return "\n".join(urls)
